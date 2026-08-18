@@ -11,13 +11,23 @@ Description: >
   nearest listings found in the S3 Vectors index, optionally filtered by
   categoryId. The endpoint requires an API key.
 
+Parameters:
+  Environment:
+    Type: String
+    Description: >-
+      Deployment environment name. Used to namespace resource names, e.g.
+      oby-bg-{Environment}-embeddings-queue.
+    AllowedValues:
+      - dev
+      - prod
+
 Resources:
   # ========== S3 BUCKETS ===========
 
   LambdaZipsS3Bucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: oby-bg-lambda-zips
+      BucketName: !Sub oby-bg-${Environment}-lambda-zips
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
@@ -33,12 +43,12 @@ Resources:
   EmbeddingsVectorBucket:
     Type: AWS::S3Vectors::VectorBucket
     Properties:
-      VectorBucketName: oby-bg-vectors
+      VectorBucketName: !Sub oby-bg-${Environment}-vectors
 
   EmbeddingsVectorIndex:
     Type: AWS::S3Vectors::Index
     Properties:
-      IndexName: oby-bg-embeddings-index
+      IndexName: !Sub oby-bg-${Environment}-embeddings-index
       VectorBucketArn: !Ref EmbeddingsVectorBucket
       DataType: float32
       Dimension: 1024
@@ -52,7 +62,7 @@ Resources:
   EmbeddingsSQS:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: oby-bg-embeddings-queue
+      QueueName: !Sub oby-bg-${Environment}-embeddings-queue
       VisibilityTimeout: 180
 
   EmbeddingsLambdaSubscriptionToSQS:
@@ -109,7 +119,7 @@ Resources:
   EmbeddingsLambda:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: oby-bg-embeddings
+      FunctionName: !Sub oby-bg-${Environment}-embeddings
       Description: Processes SQS messages with an "operation" of "create" (embeds the message text with Bedrock Titan Text Embeddings V2 and stores the vector in S3 Vectors) or "delete" (deletes the matching vector from S3 Vectors)
       Code:
         S3Bucket: !Ref LambdaZipsS3Bucket
@@ -124,8 +134,8 @@ Resources:
         Variables:
           BEDROCK_MODEL_ID: amazon.titan-embed-text-v2:0
           EMBEDDING_DIMENSIONS: 1024
-          VECTOR_BUCKET_NAME: oby-bg-vectors
-          VECTOR_INDEX_NAME: oby-bg-embeddings-index
+          VECTOR_BUCKET_NAME: !Sub oby-bg-${Environment}-vectors
+          VECTOR_INDEX_NAME: !Sub oby-bg-${Environment}-embeddings-index
 
   # =========== SEARCH LAMBDA =============
 
@@ -164,7 +174,7 @@ Resources:
   SearchLambda:
     Type: AWS::Lambda::Function
     Properties:
-      FunctionName: oby-bg-search
+      FunctionName: !Sub oby-bg-${Environment}-search
       Description: Embeds a search query with Bedrock Titan Text Embeddings V2 and returns the nearest listing IDs from S3 Vectors, optionally filtered by categoryId
       Code:
         S3Bucket: !Ref LambdaZipsS3Bucket
@@ -179,8 +189,8 @@ Resources:
         Variables:
           BEDROCK_MODEL_ID: amazon.titan-embed-text-v2:0
           EMBEDDING_DIMENSIONS: 1024
-          VECTOR_BUCKET_NAME: oby-bg-vectors
-          VECTOR_INDEX_NAME: oby-bg-embeddings-index
+          VECTOR_BUCKET_NAME: !Sub oby-bg-${Environment}-vectors
+          VECTOR_INDEX_NAME: !Sub oby-bg-${Environment}-embeddings-index
           MAX_SEARCH_RESULTS: 200
 
   SearchApiGatewayInvokePermission:
@@ -284,7 +294,7 @@ Outputs:
   SearchLambdaExecutionRoleArn:
     Value: !GetAtt SearchLambdaExecutionRole.Arn
   SearchApiUrl:
-    Value: !Sub "https://${SearchRestApi}.execute-api.${AWS::Region}.amazonaws.com/prod/search"
+    Value: !Sub "https://${SearchRestApi}.execute-api.${AWS::Region}.amazonaws.com/${SearchApiStage}/search"
   SearchApiKeyId:
     Description: >-
       API key ID. Retrieve the actual key value with:

@@ -6,10 +6,12 @@
 # the already-existing function.
 #
 # Required environment variables:
-#   AWS_REGION   e.g. us-east-1
+#   AWS_REGION    e.g. us-east-1
 #
 # Usage:
-#   AWS_REGION=us-east-1 ./deploy.sh
+#   AWS_REGION=us-east-1 ./deploy.sh [environment]
+#
+#   environment   dev or prod (default: dev)
 AWS_REGION=eu-south-1
 
 set -euo pipefail
@@ -17,11 +19,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAMBDA_DIR="$SCRIPT_DIR"
 
-FUNCTION_NAME="oby-bg-search"
-DEPLOY_BUCKET="oby-bg-lambda-zips"
-DEPLOY_KEY="oby-bg-search.zip"
-
 : "${AWS_REGION:?Set AWS_REGION (e.g. us-east-1)}"
+ENVIRONMENT="${1:-dev}"
+case "$ENVIRONMENT" in
+  dev|prod) ;;
+  *) echo "ENVIRONMENT must be 'dev' or 'prod', got: $ENVIRONMENT" >&2; exit 1 ;;
+esac
+
+FUNCTION_NAME="oby-bg-${ENVIRONMENT}-search"
+DEPLOY_BUCKET="oby-bg-${ENVIRONMENT}-lambda-zips"
+DEPLOY_KEY="oby-bg-search.zip"
 
 log() { printf '\n\033[1;34m==>\033[0m %s\n' "$1"; }
 
