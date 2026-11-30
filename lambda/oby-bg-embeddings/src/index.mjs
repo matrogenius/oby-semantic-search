@@ -3,7 +3,7 @@ import { putVector, deleteVector } from "./vectors.mjs";
 
 /**
  * Parses and validates the SQS message contract:
- * { "operation": "create", "listingId": "<id>", "content": "...", "categoryId": "<string>" }
+ * { "operation": "create", "listingId": "<id>", "content": "...", "categoryId"?: "<string>" }
  * or { "operation": "delete", "listingId": "<id>" }.
  * Throws if the body isn't valid JSON, doesn't match this shape, or is
  * missing "listingId" - callers must not fall back to treating the body as
@@ -41,11 +41,15 @@ function parseMessage(body) {
   if (typeof content !== "string" || !content.trim()) {
     throw new Error('Message body must contain a non-empty string "content"');
   }
-  if (typeof categoryId !== "string" || !categoryId.trim()) {
-    throw new Error('Message body must contain a non-empty string "categoryId"');
+  // Optional: listings without a category are still indexed, just without
+  // the categoryId metadata. Rejecting them would retry the message until it
+  // lands in the dead-letter queue and the listing would never be searchable.
+  if (categoryId !== undefined && categoryId !== null && typeof categoryId !== "string") {
+    throw new Error('"categoryId" must be a string when present');
   }
+  const category = typeof categoryId === "string" && categoryId.trim() ? categoryId.trim() : null;
 
-  return { operation, listingId: listingId.trim(), content: content.trim(), categoryId: categoryId.trim() };
+  return { operation, listingId: listingId.trim(), content: content.trim(), categoryId: category };
 }
 
 /**
@@ -76,7 +80,7 @@ export const handler = async (event) => {
         embedding,
         metadata: {
           listingId: message.listingId,
-          categoryId: message.categoryId,
+          ...(message.categoryId && { categoryId: message.categoryId }),
           ingestedAt: new Date().toISOString(),
         },
       });

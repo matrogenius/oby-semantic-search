@@ -59,11 +59,23 @@ Resources:
 
   # ========= SQS ============
 
+  # Messages that keep failing (bad payload, persistent Bedrock/S3 Vectors
+  # errors) end up here instead of being retried until the source queue's
+  # retention expires. Inspect and redrive from the SQS console.
+  EmbeddingsDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub oby-bg-${Environment}-embeddings-dlq
+      MessageRetentionPeriod: 1209600 # 14 days, the SQS maximum
+
   EmbeddingsSQS:
     Type: AWS::SQS::Queue
     Properties:
       QueueName: !Sub oby-bg-${Environment}-embeddings-queue
       VisibilityTimeout: 180
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt EmbeddingsDLQ.Arn
+        maxReceiveCount: 5
 
   EmbeddingsLambdaSubscriptionToSQS:
     Type: AWS::Lambda::EventSourceMapping
@@ -191,7 +203,9 @@ Resources:
           EMBEDDING_DIMENSIONS: 1024
           VECTOR_BUCKET_NAME: !Sub oby-bg-${Environment}-vectors
           VECTOR_INDEX_NAME: !Sub oby-bg-${Environment}-embeddings-index
-          MAX_SEARCH_RESULTS: 200
+          # oby.bg fuses these with text matches (RRF); semantic hits past the
+          # first few dozen are noise for a catalog of this size.
+          MAX_SEARCH_RESULTS: 50
 
   SearchApiGatewayInvokePermission:
     Type: AWS::Lambda::Permission
@@ -285,6 +299,8 @@ Outputs:
     Value: !Ref EmbeddingsSQS
   EmbeddingsQueueArn:
     Value: !GetAtt EmbeddingsSQS.Arn
+  EmbeddingsDLQUrl:
+    Value: !Ref EmbeddingsDLQ
   EmbeddingsLambdaArn:
     Value: !GetAtt EmbeddingsLambda.Arn
   EmbeddingsLambdaExecutionRoleArn:

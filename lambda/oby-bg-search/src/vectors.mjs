@@ -13,7 +13,7 @@ const client = new S3VectorsClient({});
  * When categoryId is given, results are restricted to vectors whose
  * metadata.categoryId matches it.
  * @param {number[]} embedding
- * @param {{ categoryId?: number }} [options]
+ * @param {{ categoryId?: string }} [options]
  * @returns {Promise<{ id: string, distance: number }[]>}
  */
 export async function queryVectors(embedding, { categoryId } = {}) {

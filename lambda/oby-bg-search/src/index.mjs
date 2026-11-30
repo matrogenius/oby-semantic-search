@@ -17,7 +17,7 @@ function parseRequestBody(event) {
 
 /**
  * Lambda handler for the API Gateway proxy integration backing
- * POST /search with body { searchString: string, categoryId?: number }.
+ * POST /search with body { searchString: string, categoryId?: string }.
  * Embeds the search string with Bedrock Titan Text Embeddings V2 and
  * returns the closest listings found in the S3 Vectors index, each with its
  * ID and its distance to the query (lower = closer match), optionally
@@ -37,12 +37,15 @@ export const handler = async (event) => {
     return jsonResponse(400, { message: 'Missing required field "searchString"' });
   }
 
+  // Category ids are UUID strings, stored as string metadata by the
+  // embeddings Lambda. The filter is optional: oby.bg applies the category
+  // (with subcategories) in SQL and normally doesn't send it.
   let categoryFilter;
-  if (categoryId !== undefined && categoryId !== null) {
-    if (typeof categoryId !== "number" || !Number.isFinite(categoryId) || categoryId < 0) {
-      return jsonResponse(400, { message: '"categoryId" must be a non-negative number' });
+  if (categoryId !== undefined && categoryId !== null && categoryId !== "") {
+    if (typeof categoryId !== "string" || !categoryId.trim()) {
+      return jsonResponse(400, { message: '"categoryId" must be a non-empty string' });
     }
-    categoryFilter = categoryId;
+    categoryFilter = categoryId.trim();
   }
 
   try {
